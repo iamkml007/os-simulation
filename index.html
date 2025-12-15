@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OS Desktop Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* --- macOS Styling --- */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+        :root {
+            --mac-bg-color: #3b3a4a; /* Dark subtle background */
+            --menu-bar-bg: rgba(255, 255, 255, 0.15); /* Translucent white/light */
+            --menu-bar-border: rgba(255, 255, 255, 0.05);
+            --dock-bg: rgba(255, 255, 255, 0.15); /* Translucent white */
+            --window-bg: #444444; /* Dark Window Content Background */
+            --window-header-bg: #555555; /* Window Header Background */
+            --terminal-bg: #1e1e1e; /* Terminal Black */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--mac-bg-color);
+            background-image: linear-gradient(135deg, #3b3a4a 0%, #292833 100%);
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Menu Bar (Top) */
+        #menu-bar {
+            height: 24px;
+            background-color: var(--menu-bar-bg);
+            backdrop-filter: blur(15px);
+            border-bottom: 1px solid var(--menu-bar-border);
+            z-index: 1000;
+            flex-shrink: 0;
+            padding: 0 10px;
+            color: white;
+            font-size: 13px;
+        }
+
+        /* Dock (Bottom) */
+        #dock-container {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            z-index: 999;
+        }
+
+        #dock {
+            display: flex;
+            padding: 8px 12px;
+            background-color: var(--dock-bg);
+            backdrop-filter: blur(30px);
+            border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .dock-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 4px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.1s;
+            position: relative;
+        }
+
+        .dock-icon:hover {
+            transform: scale(1.15);
+        }
+
+        .dock-indicator {
+            position: absolute;
+            bottom: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 4px;
+            background-color: white;
+            border-radius: 50%;
+        }
+
+        /* Desktop Area */
+        #desktop {
+            flex-grow: 1;
+            position: relative;
+            width: 100%;
+            /* Leave space for the dock, though windows can overlap it */
+            height: calc(100vh - 24px); 
+        }
+
+        /* Window Styling */
+        .window {
+            position: absolute;
+            min-width: 350px;
+            min-height: 250px;
+            max-width: 95vw;
+            max-height: 90vh;
+            border-radius: 12px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+            background-color: var(--window-bg);
+            overflow: hidden;
+            resize: both;
+            z-index: 10;
+        }
+
+        .window.active {
+            z-index: 50;
+        }
+
+        .window-header {
+            height: 28px;
+            cursor: grab;
+            padding: 0 8px;
+            background-color: var(--window-header-bg);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+        }
+        
+        /* Traffic Light Controls */
+        .traffic-light {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            cursor: pointer;
+            border: 1px solid rgba(0, 0, 0, 0.2);
+            transition: border-color 0.1s;
+        }
+
+        /* Close: Red */
+        .tl-close { background-color: #ff5f56; }
+        .tl-close:hover { background-color: #ff3a2f; }
+        
+        /* Minimize: Yellow */
+        .tl-minimize { background-color: #ffbd2e; }
+        .tl-minimize:hover { background-color: #ffa800; }
+        
+        /* Zoom/Maximize: Green */
+        .tl-zoom { background-color: #27c93f; }
+        .tl-zoom:hover { background-color: #1aae2e; }
+
+        /* Terminal specific styles */
+        .terminal-content {
+            background-color: var(--terminal-bg);
+            color: #f0f0f0;
+            padding: 10px;
+            height: calc(100% - 28px);
+            overflow-y: auto;
+            font-family: 'Menlo', 'Monaco', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+        }
+
+        .terminal-input-line {
+            display: flex;
+            align-items: center;
+            width: 100%;
+        }
+
+        .terminal-input {
+            flex-grow: 1;
+            background-color: transparent;
+            border: none;
+            color: white;
+            padding: 0;
+            margin: 0;
+            outline: none;
+            font-family: 'Menlo', 'Monaco', monospace;
+            font-size: 13px;
+        }
+        
+        .terminal-prompt {
+            color: #4CAF50; /* Green prompt */
+            font-weight: normal;
+            margin-right: 5px;
+            flex-shrink: 0;
+        }
+
+        .gemini-response {
+            border-left: 3px solid #0078d4;
+            padding-left: 10px;
+            margin: 5px 0 10px 0;
+        }
+        .gemini-source {
+            font-size: 0.7rem;
+            color: #888;
+            margin-top: 5px;
+        }
+        .gemini-loading {
+            color: #4CAF50;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Menu Bar (Top) -->
+<div id="menu-bar" class="flex justify-between items-center fixed top-0 left-0 right-0">
+    <!-- Left: Apple Logo, App Menu -->
+    <div class="flex items-center space-x-4">
+        <!-- Apple Logo (Inline SVG) -->
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="white" class="w-4 h-4 cursor-pointer" title="Apple Menu">
+            <path d="M13.2 13.9c.8-.8.8-2.2-.1-3-1-.9-3.2-1.7-4.9-1.8-.7-.1-1.4 0-1.8.2.2-.4.4-.7.4-1.1s-.2-.8-.4-1.2c2.2-.3 3.6-2 3.6-4.5 0-.4 0-.8-.1-1.2.6-.4 1.1-.9 1.1-1.5 0-.7-.4-1.1-.9-1.2.6-.7.6-1.5-.1-2.2-.8-.7-2-.7-2.8 0-.5.5-1.1 1.2-1.5 1.2-.4 0-.7-.5-.7-1.1 0-.6-.3-1.1-.9-1.2-1 0-1.9.8-2.5 1.6-.7.9-1.1 2.2-1.1 3.5 0 2.4.9 4.3 2.9 5.3-.4.2-.7.6-.7 1.1 0 .6.3 1.1.9 1.2.4-.4.8-.8 1.4-1 .6-.2 1.3-.2 2.1 0 .5 0 .9.3 1.2.6.5.6.8 1.1.8 1.5 0 .6-.3 1.1-.9 1.2-.4.4-.8.8-1.4 1-.6.2-1.3.2-2.1 0-.5 0-.9-.3-1.2-.6-.5-.6-.8-1.1-.8-1.5 0-.6.3-1.1.9-1.2-1.3-.8-2-2.1-2-3.8 0-1.5.6-2.8 1.6-3.8 0 .4 0 .8.1 1.2-.6.4-1.1.9-1.1 1.5 0 .7.4 1.1.9 1.2-.6.7-.6 1.5.1 2.2.8.7 2 .7 2.8 0 .5-.5 1.1-1.2 1.5-1.2.4 0 .7.5.7 1.1 0 .6.3 1.1.9 1.2.2.4.4.7.4 1.1s-.2.8-.4 1.2c-2.2.3-3.6 2-3.6 4.5 0 .4 0 .8.1 1.2-.6.4-1.1.9-1.1 1.5 0 .7.4 1.1.9 1.2-.6.7-.6 1.5.1 2.2.8.7 2 .7 2.8 0 .5-.5 1.1-1.2 1.5-1.2.4 0 .7.5.7 1.1 0 .6.3 1.1.9 1.2.4.4.8.8 1.4 1 .6.2 1.3.2 2.1 0 .5 0 .9-.3 1.2-.6.5-.6.8-1.1.8-1.5 0-.6-.3-1.1-.9-1.2.9-.9 1.3-2.1 1.3-3.5 0-2.4-.9-4.3-2.9-5.3.4-.2.7-.6.7-1.1 0-.6-.3-1.1-.9-1.2 1.3.8 2 2.1 2 3.8 0 1.5-.6 2.8-1.6 3.8 0-.4 0-.8-.1-1.2.6-.4 1.1-.9 1.1-1.5 0-.7-.4-1.1-.9-1.2 1.2.1 2.5.4 3.7.8.9.2 1.3.6 1.3 1.3z"/>
+        </svg>
+        <span id="active-app-menu" class="font-semibold">Finder</span>
+        <span>File</span>
+        <span>Edit</span>
+        <span>View</span>
+        <span>Go</span>
+        <span>Window</span>
+        <span>Help</span>
+    </div>
+    
+    <!-- Right: Status Icons, Clock -->
+    <div class="flex items-center space-x-3">
+        <span>Wi-Fi</span>
+        <span>🔋98%</span>
+        <span>🔍</span>
+        <span id="clock-time" class="font-mono">12:00 PM</span>
+    </div>
+</div>
+
+<!-- Desktop Area -->
+<div id="desktop">
+    <!-- Windows will be injected here by JavaScript -->
+</div>
+
+<!-- Dock (Bottom) -->
+<div id="dock-container">
+    <div id="dock">
+        <!-- Finder Icon -->
+        <div class="dock-icon" data-app="finder" title="Finder">
+            <!-- Simple Folder Icon -->
+            <svg class="w-full h-full text-white" viewBox="0 0 24 24" fill="#69A8F4" stroke="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <div class="dock-indicator hidden" data-app-indicator="finder"></div>
+        </div>
+        <!-- Terminal Icon -->
+        <div class="dock-icon" data-app="terminal" title="Terminal">
+            <!-- Simple Terminal/Console Icon -->
+            <svg class="w-full h-full text-white" viewBox="0 0 24 24" fill="#3A3A3A" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><polyline points="8 11 12 15 16 11"/><line x1="12" y1="15" x2="12" y2="15"/></svg>
+            <div class="dock-indicator hidden" data-app-indicator="terminal"></div>
+        </div>
+        <!-- Safari Icon (Browser) -->
+        <div class="dock-icon" data-app="safari" title="Safari">
+            <!-- Simple Safari/Compass Icon -->
+            <svg class="w-full h-full text-white" viewBox="0 0 24 24" fill="#1C92FF" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 7.2 3.8L19.4 6a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21"/></svg>
+            <div class="dock-indicator hidden" data-app-indicator="safari"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Global State and Constants ---
+    const desktop = document.getElementById('desktop');
+    const menuBar = document.getElementById('menu-bar');
+    const activeAppMenu = document.getElementById('active-app-menu');
+
+    const appConfigs = {
+        'terminal': { title: 'Terminal', menu: 'Terminal', icon: '💻', class: 'w-[650px] h-[450px]', content: getTerminalContent, initialPosition: { left: 100, top: 80 } },
+        'finder': { title: 'Downloads', menu: 'Finder', icon: '📂', class: 'w-[750px] h-[550px]', content: getFinderContent, initialPosition: { left: 200, top: 150 } },
+        'safari': { title: 'Sim Safari', menu: 'Safari', icon: '🌐', class: 'w-[900px] h-[600px]', content: getSafariContent, initialPosition: { left: 300, top: 220 } }
+    };
+    let openWindows = {}; 
+    let zIndexCounter = 10;
+    let dragState = { element: null, x: 0, y: 0, initialX: 0, initialY: 0 };
+    
+    // --- Template Functions for App Content ---
+
+    function getTerminalContent(appId) {
+        const welcomeMessage = `
+            Last login: ${new Date().toLocaleDateString()} on console
+            
+            Welcome to the simulated macOS Terminal (AI Shell)!
+            Type '<span style="color:#0078d4; font-weight:bold;">help</span>' for simulated commands.
+            Use '<span style="color:#0078d4; font-weight:bold;">gemini [query]</span>' to query the AI (internet grounded).
+        `;
+        
+        const terminalWrapper = document.createElement('div');
+        terminalWrapper.className = 'terminal-content';
+        terminalWrapper.id = `content-${appId}`;
+        terminalWrapper.innerHTML = `<p>${welcomeMessage}</p>`;
+        
+        return terminalWrapper.outerHTML;
+    }
+
+    function getFinderContent(appId) {
+        const folders = [
+            { name: 'Applications', icon: '⚙️', count: '12 items' },
+            { name: 'Desktop', icon: '🖥️', count: '1 item' },
+            { name: 'Documents', icon: '📄', count: '24 items' },
+            { name: 'Downloads', icon: '📥', count: '7 items' },
+            { name: 'Music', icon: '🎵', count: '102 items' },
+            { name: 'Movies', icon: '🎬', count: '5 items' },
+            { name: 'Pictures', icon: '🖼️', count: '150 items' }
+        ];
+
+        const sidebarHtml = `
+            <div class="w-48 p-3 text-sm flex-shrink-0" style="background-color: #383838; color: #f0f0f0;">
+                <h3 class="font-bold mb-2 text-white px-1">Favorites</h3>
+                <div class="space-y-1">
+                    <div class="flex items-center p-1 rounded-lg hover:bg-white/20 cursor-pointer"><span class="mr-2 text-xl">🏠</span> All My Files</div>
+                    <div class="flex items-center p-1 rounded-lg hover:bg-white/20 cursor-pointer"><span class="mr-2 text-xl">📄</span> Documents</div>
+                    <div class="flex items-center p-1 rounded-lg hover:bg-white/20 cursor-pointer"><span class="mr-2 text-xl">📥</span> Downloads</div>
+                </div>
+            </div>
+        `;
+        
+        const mainViewHtml = folders.map(folder => `
+            <div class="flex items-center p-2 rounded-lg hover:bg-white/10 transition cursor-pointer border-b border-gray-600">
+                <span class="text-2xl mr-4">${folder.icon}</span>
+                <div class="flex-grow">
+                    <span class="text-sm text-white block">${folder.name}</span>
+                    <span class="text-xs text-gray-400">${folder.count}</span>
+                </div>
+                <span class="text-gray-500">›</span>
+            </div>
+        `).join('');
+
+        return `
+            <div class="flex flex-col h-full bg-[#444444]">
+                <!-- Toolbar -->
+                <div class="h-10 px-3 border-b border-gray-600 flex items-center bg-[#4f4f4f]">
+                    <span class="text-xl text-gray-300">← →</span>
+                    <span class="text-sm font-semibold text-white ml-4">SimUser's Home</span>
+                    <input type="text" placeholder="Search" class="ml-auto w-40 bg-gray-600 text-white text-xs p-1 rounded-lg focus:ring-0 focus:outline-none"/>
+                </div>
+                <!-- Main Content -->
+                <div class="flex flex-row flex-grow overflow-hidden">
+                    ${sidebarHtml}
+                    <div class="flex-grow p-4 overflow-y-auto space-y-1">
+                        ${mainViewHtml}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function getSafariContent(appId) {
+        return `
+            <div class="flex flex-col h-full bg-white">
+                <!-- Address Bar -->
+                <div class="flex p-2 items-center border-b border-gray-300 bg-[#f7f7f7]">
+                    <span class="text-lg text-gray-500 mx-2">← → ↺</span>
+                    <input type="text" value="https://www.simulated-apple.com" readonly class="flex-grow bg-gray-200 text-gray-800 text-sm p-1.5 rounded-full mx-2 focus:ring-0 focus:outline-none"/>
+                    <span class="text-lg text-gray-500 mx-2">🏠</span>
+                </div>
+                <!-- Content Area -->
+                <div class="flex-grow p-8 overflow-y-auto text-center text-gray-700 bg-[#ffffff]">
+                    <h1 class="text-4xl text-black mb-4 font-bold"> Safari</h1>
+                    <p class="text-lg mb-6">Experience the web (simulated) like never before.</p>
+                    <div class="p-6 bg-[#f0f0f0] rounded-xl mx-auto max-w-lg shadow-inner">
+                        <p class="mb-2 text-xl font-semibold text-gray-800">macOS Sonoma 14.7 Update</p>
+                        <p class="text-sm">Minor fixes and stability improvements rolled out globally today.</p>
+                        <p class="text-xs text-gray-500 mt-4">Simulated content.</p>
+                    </div>
+                    <div class="mt-8">
+                        <p class="text-sm text-gray-500">Use the Terminal for AI features.</p>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // --- Window Manager (WM) Logic ---
+
+    /**
+     * Creates and displays a new application window.
+     * @param {string} appId - The ID of the application (e.g., 'terminal').
+     */
+    function createWindow(appId) {
+        if (openWindows[appId] && openWindows[appId].style.display !== 'none') {
+            focusWindow(openWindows[appId]);
+            return;
+        }
+        
+        // Restore if minimized
+        if (openWindows[appId] && openWindows[appId].style.display === 'none') {
+            toggleMinimize(appId);
+            return;
+        }
+
+        const config = appConfigs[appId];
+        const uniqueId = `win-${appId}`;
+        zIndexCounter++;
+
+        const win = document.createElement('div');
+        win.id = uniqueId;
+        
+        // Check if window already exists (e.g., closed then reopened)
+        if (openWindows[appId]) {
+            win = openWindows[appId];
+            win.style.display = 'block'; // Restore visibility
+        } else {
+            win.className = `window ${config.class}`;
+            // Position windows with a slight offset based on zIndexCounter for stacking effect
+            win.style.left = `${config.initialPosition.left}px`;
+            win.style.top = `${config.initialPosition.top}px`;
+            win.setAttribute('data-app-id', appId);
+
+            win.innerHTML = `
+                <!-- Window Header / Title Bar -->
+                <div class="window-header" data-draggable="true">
+                    <!-- Traffic Light Controls -->
+                    <div class="flex">
+                        <div class="traffic-light tl-close" title="Close" onclick="closeWindow('${uniqueId}')"></div>
+                        <div class="traffic-light tl-minimize" title="Minimize" onclick="minimizeWindow('${uniqueId}')"></div>
+                        <div class="traffic-light tl-zoom" title="Zoom (Maximize)" onclick="maximizeWindow('${uniqueId}')"></div>
+                    </div>
+                    <!-- Title -->
+                    <div class="absolute inset-x-0 h-full flex items-center justify-center text-sm font-semibold text-white pointer-events-none">
+                        ${config.title}
+                    </div>
+                </div>
+                <!-- Window Content -->
+                <div class="window-content w-full h-[calc(100%-28px)]">
+                    ${config.content(appId)}
+                </div>
+            `;
+            desktop.appendChild(win);
+            openWindows[appId] = win;
+        }
+
+        updateIndicators(appId, true);
+        focusWindow(win);
+
+        // Add event listeners for new windows
+        win.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.window') === win) {
+                focusWindow(win);
+            }
+        });
+        win.querySelector('.window-header').addEventListener('mousedown', initDrag, false);
+
+        // Special setup for Terminal
+        if (appId === 'terminal') {
+            const contentElement = win.querySelector('.terminal-content');
+            setupTerminalFocus(win, contentElement);
+        }
+    }
+
+    /**
+     * Brings a window to the front and sets it as active.
+     * @param {HTMLElement} targetWindow - The window element to focus.
+     */
+    function focusWindow(targetWindow) {
+        if (!targetWindow) return;
+
+        // 1. Remove active class from all, add to target
+        Object.values(openWindows).forEach(win => win.classList.remove('active'));
+        targetWindow.classList.add('active');
+
+        // 2. Update Z-index
+        zIndexCounter++;
+        targetWindow.style.zIndex = zIndexCounter;
+
+        // 3. Update Menu Bar
+        const appId = targetWindow.getAttribute('data-app-id');
+        activeAppMenu.textContent = appConfigs[appId].menu;
+    }
+
+    /**
+     * Closes a window.
+     * @param {string} uniqueId - The unique ID of the window DOM element.
+     */
+    function closeWindow(uniqueId) {
+        const win = document.getElementById(uniqueId);
+        if (!win) return;
+
+        const appId = win.getAttribute('data-app-id');
+        desktop.removeChild(win);
+        delete openWindows[appId];
+        updateIndicators(appId, false);
+
+        const remainingWindows = Object.values(openWindows).filter(w => w.style.display !== 'none');
+        if (remainingWindows.length > 0) {
+            focusWindow(remainingWindows[remainingWindows.length - 1]);
+        } else {
+            activeAppMenu.textContent = 'Finder'; // Default menu app
+        }
+    }
+
+    /**
+     * Hides a window (simulated minimize).
+     * @param {string} uniqueId - The unique ID of the window DOM element.
+     */
+    function minimizeWindow(uniqueId) {
+        const win = document.getElementById(uniqueId);
+        if (win) {
+            win.style.display = 'none';
+        }
+        // Focus the next available window
+        const remainingWindows = Object.values(openWindows).filter(w => w.id !== uniqueId && w.style.display !== 'none');
+        if (remainingWindows.length > 0) {
+            focusWindow(remainingWindows[remainingWindows.length - 1]);
+        } else {
+            activeAppMenu.textContent = 'Finder';
+        }
+    }
+
+    /**
+     * Toggles the display state of a minimized window (from the dock).
+     * @param {string} appId - The ID of the application.
+     */
+    function toggleMinimize(appId) {
+        const win = openWindows[appId];
+        if (win) {
+            if (win.style.display === 'none') {
+                win.style.display = 'block';
+                focusWindow(win);
+            } else {
+                minimizeWindow(win.id);
+            }
+        }
+    }
+
+    /**
+     * Maximizes/Zooms a window (disabled for simplicity).
+     */
+    function maximizeWindow(uniqueId) {
+        console.log("Zoom/Maximize is not implemented in this simulation.");
+    }
+    
+    /**
+     * Updates the dock indicators for an app.
+     * @param {string} appId - The application ID.
+     * @param {boolean} isOpen - Whether the app is open.
+     */
+    function updateIndicators(appId, isOpen) {
+        const indicators = document.querySelectorAll(`[data-app-indicator="${appId}"]`);
+        indicators.forEach(indicator => {
+            indicator.classList.toggle('hidden', !isOpen);
+        });
+    }
+
+    // --- Drag Functionality (Reusing Windows logic) ---
+    function initDrag(e) {
+        if (e.target.closest('.traffic-light')) return;
+        if (e.target.closest('.window-header') !== e.currentTarget) return;
+
+        e.preventDefault();
+        const win = e.currentTarget.parentElement;
+        const rect = win.getBoundingClientRect();
+
+        focusWindow(win);
+
+        dragState.element = win;
+        dragState.initialX = e.clientX;
+        dragState.initialY = e.clientY;
+        dragState.x = rect.left;
+        dragState.y = rect.top;
+
+        document.addEventListener('mousemove', doDrag, false);
+        document.addEventListener('mouseup', stopDrag, false);
+    }
+
+    function doDrag(e) {
+        if (!dragState.element) return;
+        e.preventDefault();
+
+        const dx = e.clientX - dragState.initialX;
+        const dy = e.clientY - dragState.initialY;
+
+        dragState.element.style.left = (dragState.x + dx) + 'px';
+        dragState.element.style.top = (dragState.y + dy) + 'px';
+    }
+
+    function stopDrag() {
+        if (dragState.element) {
+            dragState.element.querySelector('.window-header').style.cursor = 'grab';
+        }
+        dragState.element = null;
+        document.removeEventListener('mousemove', doDrag, false);
+        document.removeEventListener('mouseup', stopDrag, false);
+    }
+    
+    // --- LLM Logic (Gemini API) ---
+    const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+    const API_KEY = ""; // Canvas will provide this during runtime
+
+    async function callGeminiAPI(prompt, terminalContentDiv) {
+        const systemPrompt = "You are a helpful, professional, and knowledgeable AI assistant integrated into a macOS Terminal environment (using a bash-like shell). Answer the user's query concisely and accurately, always citing your sources. Format the output using simple text, avoiding complex Markdown formatting, to better simulate console output.";
+        
+        const payload = {
+            contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ "google_search": {} }],
+            systemInstruction: {
+                parts: [{ text: systemPrompt }]
+            },
+        };
+
+        let responseText = '';
+        let sources = [];
+        let loadingIndicator = document.createElement('div');
+        loadingIndicator.className = 'gemini-loading';
+        loadingIndicator.innerHTML = '<span style="color:#0078d4;">[AI] Searching the web...</span>';
+        terminalContentDiv.appendChild(loadingIndicator);
+        terminalContentDiv.scrollTop = terminalContentDiv.scrollHeight;
+
+        try {
+            let response;
+            for (let i = 0; i < 3; i++) {
+                response = await fetch(`${API_URL}?key=${API_KEY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (response.ok) break;
+                await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+            }
+            if (!response.ok) throw new Error(`API call failed with status: ${response.status}`);
+
+            const result = await response.json();
+            const candidate = result.candidates?.[0];
+
+            if (candidate && candidate.content?.parts?.[0]?.text) {
+                responseText = candidate.content.parts[0].text;
+                const groundingMetadata = candidate.groundingMetadata;
+                if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                    sources = groundingMetadata.groundingAttributions
+                        .map(attribution => ({
+                            uri: attribution.web?.uri,
+                            title: attribution.web?.title,
+                        }))
+                        .filter(source => source.uri && source.title);
+                }
+            } else {
+                responseText = 'Error: Could not retrieve a valid response from the AI.';
+            }
+        } catch (error) {
+            console.error('Gemini API Error:', error);
+            responseText = 'Error: Failed to connect to the Gemini service.';
+        } finally {
+            terminalContentDiv.removeChild(loadingIndicator);
+
+            const responseDiv = document.createElement('div');
+            let html = `<div class="gemini-response">AI Response:<br>${responseText}</div>`;
+
+            if (sources.length > 0) {
+                html += '<div class="gemini-source">--- Citations:';
+                sources.forEach((source, index) => {
+                    html += `<br>[${index + 1}] <a href="${source.uri}" target="_blank" style="color:#0078d4; text-decoration: underline;">${source.title}</a>`;
+                });
+                html += '</div>';
+            }
+            responseDiv.innerHTML = html;
+            terminalContentDiv.appendChild(responseDiv);
+            
+            renderTerminalPrompt(terminalContentDiv);
+        }
+    }
+
+    // --- Terminal Command Handling ---
+
+    const MAC_PROMPT = 'simuser@MacBook:~ $ ';
+
+    function handleTerminalInput(e, inputElement, contentElement) {
+        if (e.key === 'Enter') {
+            const fullCommand = inputElement.value.trim();
+            inputElement.value = ''; 
+            
+            const currentInputLine = inputElement.closest('.terminal-input-line');
+            if (currentInputLine) currentInputLine.remove();
+
+            const history = document.createElement('div');
+            history.innerHTML = `<span class="terminal-prompt">${MAC_PROMPT}</span>${fullCommand}`;
+            contentElement.appendChild(history);
+
+            const parts = fullCommand.split(/\s+/);
+            const command = parts[0].toLowerCase();
+            const args = parts.slice(1).join(' ');
+
+            let responseHtml = '';
+            
+            switch (command) {
+                case 'help':
+                    responseHtml = 'Simulated Commands:<br>  ls - List files (simulated)<br>  clear - Clear screen<br>  echo [text] - Display text<br>  <span style="color:#0078d4; font-weight:bold;">gemini [query]</span> - Ask the Gemini AI a question';
+                    break;
+                case 'ls':
+                    responseHtml = '<span style="color:#00CED1;">Applications</span> <span style="color:#4CAF50;">Desktop</span> <span style="color:#4CAF50;">Documents</span> <span style="color:#4CAF50;">Downloads</span> <span style="color:#4CAF50;">Library</span> <span style="color:#4CAF50;">Music</span> <span style="color:#4CAF50;">Pictures</span> <span style="color:#4CAF50;">Public</span>';
+                    break;
+                case 'clear':
+                    contentElement.innerHTML = '';
+                    break;
+                case 'echo':
+                    responseHtml = args || '';
+                    break;
+                case 'gemini':
+                    if (args) {
+                        callGeminiAPI(args, contentElement);
+                        return; 
+                    } else {
+                        responseHtml = 'Usage: gemini [query]';
+                    }
+                    break;
+                default:
+                    if(command) {
+                         responseHtml = `bash: ${command}: command not found`;
+                    }
+                    break;
+            }
+
+            if (responseHtml) {
+                const responseDiv = document.createElement('div');
+                responseDiv.innerHTML = responseHtml;
+                contentElement.appendChild(responseDiv);
+            }
+
+            if (command !== 'gemini' || !args) {
+                renderTerminalPrompt(contentElement);
+            }
+        }
+    }
+
+    function renderTerminalPrompt(contentElement) {
+        const existingPrompt = contentElement.querySelector('.terminal-input-line');
+        if (existingPrompt) existingPrompt.remove();
+
+        const inputLine = document.createElement('div');
+        inputLine.className = 'terminal-input-line';
+
+        inputLine.innerHTML = `
+            <span class="terminal-prompt">${MAC_PROMPT}</span>
+            <input type="text" class="terminal-input" autofocus />
+        `;
+
+        contentElement.appendChild(inputLine);
+        contentElement.scrollTop = contentElement.scrollHeight;
+
+        const inputElement = inputLine.querySelector('.terminal-input');
+        inputElement.focus();
+        inputElement.addEventListener('keydown', (e) => handleTerminalInput(e, inputElement, contentElement));
+    }
+    
+    function setupTerminalFocus(win, contentElement) {
+        win.addEventListener('mousedown', () => {
+            if (win.classList.contains('active')) {
+                renderTerminalPrompt(contentElement);
+            }
+        });
+        renderTerminalPrompt(contentElement);
+    }
+
+
+    // --- Clock and Initialization ---
+
+    /**
+     * Updates the menu bar clock every second.
+     */
+    function updateClock() {
+        const now = new Date();
+        const timeOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
+
+        const formattedTime = now.toLocaleTimeString('en-US', timeOptions);
+
+        const clockTime = document.getElementById('clock-time');
+        
+        if (clockTime) clockTime.textContent = formattedTime;
+    }
+
+    /**
+     * Binds dock icons to the window manager.
+     */
+    function bindDockIcons() {
+        const icons = document.querySelectorAll('#dock [data-app]');
+
+        icons.forEach(icon => {
+            const appId = icon.getAttribute('data-app');
+            icon.addEventListener('click', () => {
+                // If the app is open, toggle minimize/restore. Otherwise, create it.
+                if (openWindows[appId]) {
+                    toggleMinimize(appId);
+                } else if (appConfigs[appId]) {
+                    createWindow(appId);
+                }
+            });
+        });
+    }
+
+    // Initial setup
+    window.onload = function() {
+        updateClock();
+        setInterval(updateClock, 1000);
+        bindDockIcons();
+
+        // Launch all apps automatically to demonstrate functionality
+        createWindow('finder');
+        createWindow('terminal');
+        createWindow('safari');
+        
+        // Ensure Terminal is the focused application initially
+        focusWindow(openWindows['terminal']);
+    };
+
+</script>
+</body>
+</html>
